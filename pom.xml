@@ -44,6 +44,7 @@
         <module>DPartition</module>
         <module>Multithreading</module>
         <module>Security</module>
+        <module>NumericalMethods</module>
         <module>Triangulation</module>
     </modules>
 
