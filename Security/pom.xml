@@ -18,6 +18,7 @@
     <modules>
         <module>Substitution</module>
         <module>Analytic</module>
+        <module>Transposition</module>
     </modules>
 
     <build>
