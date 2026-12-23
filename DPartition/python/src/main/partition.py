@@ -131,7 +131,7 @@ def singular_lines(eps, A, a1_lim, a2_lim, tol=1e-9):
     return lines
 
 
-def count_unstable_roots(eps, A, a1, a2, max_elements=2_000_000):
+def count_unstable_roots(eps, A, a1, a2, max_elements=2_000_000, step=COUNT_STEP):
     """
     Число корней P(λ) в правой полуплоскости Re λ > 0 (ε > 0) для каждой
     пары (a₁, a₂) — по принципу аргумента.
@@ -145,8 +145,8 @@ def count_unstable_roots(eps, A, a1, a2, max_elements=2_000_000):
     остаётся в левой полуплоскости и в пределе arg P → π. Поэтому считаем
     аргумент численно на [0, Ω], а «хвост» добавляем аналитически.
     """
-    if eps <= 0:
-        raise ValueError('Подсчёт по принципу аргумента требует ε > 0')
+    if eps <= 0 or not np.isfinite(step) or step <= 0:
+        raise ValueError('Подсчёт по принципу аргумента требует ε > 0 и положительного шага.')
 
     # Работаем с плоскими массивами точек; форму сетки восстанавливает вызывающий код
     a1, a2 = np.ravel(a1), np.ravel(a2)
@@ -154,7 +154,7 @@ def count_unstable_roots(eps, A, a1, a2, max_elements=2_000_000):
     # Ω берём одно на все точки — по самой «большой» точке сетки (+1 для запаса)
     big_l = np.max(np.abs(a1) + np.abs(a2))
     big_omega = np.sqrt(1 + big_l) / eps + 1
-    omega = np.arange(0, big_omega + COUNT_STEP, COUNT_STEP)
+    omega = np.arange(0, big_omega + step, step)
 
     # Части P(iω), не зависящие от параметров, считаем один раз
     lam = 1j * omega
@@ -255,4 +255,3 @@ def deepest_point(mask):
             mid = len(ys) // 2
             return ys[mid], xs[mid]
         current = inner
-

@@ -64,19 +64,19 @@ def residual(x):
     return np.concatenate((p1 - p2, p2 - p3))
 
 
-def newton(x, steps=50, tol=1e-14):
+def newton(x, steps=50, tol=1e-14, func=residual):
     """Метод Ньютона; матрицу Якоби считаем центральными разностями."""
     x = np.array(x, dtype=float)
     for _ in range(steps):
-        f = residual(x)
+        f = func(x)
         if np.max(np.abs(f)) < tol:
             break
-        jac = np.empty((4, 4))
-        for j in range(4):
+        jac = np.empty((x.size, x.size))
+        for j in range(x.size):
             h = 1e-7 * max(1.0, abs(x[j]))
-            dx = np.zeros(4)
+            dx = np.zeros_like(x)
             dx[j] = h
-            jac[:, j] = (residual(x + dx) - residual(x - dx)) / (2 * h)
+            jac[:, j] = (func(x + dx) - func(x - dx)) / (2 * h)
         x = x - np.linalg.solve(jac, f)
     return x
 
@@ -84,7 +84,7 @@ def newton(x, steps=50, tol=1e-14):
 # Проверки найденной точки
 
 
-def count_in_halfplane(a1, a2, eps, shift, radius=200.0, n=4_000_000):
+def count_in_halfplane(a1, a2, eps, shift, radius=200.0, n=4_000_000, A=A):
     """
     Число корней в полуплоскости Re λ > shift — по принципу аргумента: обходим границу
     полукруга {Re λ > shift, |λ - shift| < radius} и считаем, сколько раз P(λ) обернулось вокруг нуля.

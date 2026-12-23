@@ -11,6 +11,7 @@ from matplotlib.colors import ListedColormap, BoundaryNorm
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
+from const import TAU_1, TAU_2
 from equation import zero_root_line, guaranteed_radius
 from partition import connected_regions, deepest_point
 
@@ -42,7 +43,7 @@ def roots_colormap(n_max):
     return ListedColormap(colors), BoundaryNorm(np.arange(-0.5, n_max + 1.5), n_max + 1)
 
 
-def draw_boundaries(ax, branches, lines, a1_lim, ticks=True):
+def draw_boundaries(ax, branches, lines, a1_lim, eps, A, ticks=True):
     """
     D-кривые (со штриховкой), прямая λ = 0 и особые прямые.
 
@@ -54,12 +55,18 @@ def draw_boundaries(ax, branches, lines, a1_lim, ticks=True):
             if ticks else None
         ax.plot(b['a1'], b['a2'], color=CURVE_COLOR, lw=1.6, path_effects=effects)
 
-    # λ = 0: 1 + a₁ + a₂ = 0. При переходе в 1 + a₁ + a₂ < 0 появляется
-    # положительный вещественный корень — штрихуем нижнюю сторону.
-    # Прямую проводим справа налево: тогда «слева по ходу» (angle = 90) — это как раз низ.
+    # На прямой λ = 0 знак P′(0) = εA + 6 + 4a₁ меняется в точке кратного корня.
+    # При движении слева направо угол +90° даёт штрихи вверх, −90° — вниз.
     a1 = np.array(a1_lim)
-    effects = [patheffects.withTickedStroke(angle=90, spacing=TICK_SPACING, length=TICK_LENGTH)] if ticks else None
-    ax.plot(a1[::-1], zero_root_line(a1[::-1]), color=ZERO_LINE_COLOR, lw=1.8, path_effects=effects)
+    if ticks:
+        pivot = -(eps * A + TAU_2) / (TAU_2 - TAU_1)
+        for start, stop, angle in ((a1[0], min(pivot, a1[1]), 90), (max(pivot, a1[0]), a1[1], -90)):
+            if start < stop:
+                x = np.array([start, stop])
+                effects = [patheffects.withTickedStroke(angle=angle, spacing=TICK_SPACING, length=TICK_LENGTH)]
+                ax.plot(x, zero_root_line(x), color=ZERO_LINE_COLOR, lw=1.8, path_effects=effects)
+    else:
+        ax.plot(a1, zero_root_line(a1), color=ZERO_LINE_COLOR, lw=1.8)
 
     # Особая прямая c₁·a₁ + c₂·a₂ = c, выраженная через a₂ (c₂ = ±1, на ноль не делим)
     for c1, c2, c in lines:
@@ -115,7 +122,7 @@ def plot_partition(eps, A, a1, a2, roots, branches, lines, a1_lim, a2_lim, path)
     ax.imshow(roots, origin='lower', extent=extent, cmap=cmap, norm=norm, interpolation='nearest', alpha=0.9)
 
     # Поверх фона — границы со штриховкой, ромб и подписи N
-    draw_boundaries(ax, branches, lines, a1_lim)
+    draw_boundaries(ax, branches, lines, a1_lim, eps, A)
     draw_rhomb(ax, A)
     label_regions(ax, roots, a1, a2)
     setup_axes(ax, a1_lim, a2_lim)
@@ -158,7 +165,7 @@ def plot_eps_evolution(A, a1, a2, panels, a1_lim, a2_lim, path):
     for ax, (eps, stable, branches, lines) in zip(axes.flat, panels):
         ax.imshow(stable, origin='lower', extent=extent, cmap=stable_cmap, vmin=0, vmax=1,
                   interpolation='nearest', alpha=0.9)
-        draw_boundaries(ax, branches, lines, a1_lim, ticks=False)
+        draw_boundaries(ax, branches, lines, a1_lim, eps, A, ticks=False)
         draw_rhomb(ax, A)
         setup_axes(ax, a1_lim, a2_lim)
         title = rf'$\varepsilon = {eps:g}$' + ('  (предельный случай)' if eps == 0 else '')

@@ -3,7 +3,7 @@
 
     ε²x″ + εAx′ + x + a₁x(t−2) + a₂x(t−6) = x³ + x³(t−2) + x³(t−6).
 
-Запуск: python hopf.py [ε] [A] [ω] [μ].
+Запуск: python hopf.py [ε] [A] [ω] [μ] [--integrate].
 μ — сдвиг от D-кривой по единичной нормали в сторону роста Re λ.
 """
 
@@ -15,6 +15,7 @@ import numpy as np
 from matplotlib.widgets import Button, TextBox
 
 from const import A, EPS, EPS_MIN, RESULTS_DIR, TAU_1, TAU_2
+from dynamics import plot_dynamics
 from equation import characteristic, characteristic_derivative, d_curve
 
 
@@ -169,6 +170,59 @@ def print_solution(eps, A, omega, mu, data, radius_sq, frequency):
         print('  Положительного радиуса при выбранном μ нет.')
 
 
+def open_hopf(eps, A, omega=1.2, mu=0.001, integrate=False, history=0.04, step=0.005, duration=120):
+    """Окно расчёта одной пары. При интегрировании используем те же ω и μ, что в нормальной форме."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 6.5))
+    fig.subplots_adjust(top=0.83, bottom=0.32, wspace=0.28)
+
+    def field(left, bottom, label, value):
+        return TextBox(fig.add_axes([left, bottom, 0.11, 0.05]), label + '  ', initial=str(value))
+
+    omega_box, mu_box = field(0.13, 0.18, 'ω', omega), field(0.33, 0.18, 'μ', mu)
+    history_box = field(0.13, 0.10, 'История B', history)
+    step_box, time_box = field(0.33, 0.10, 'Шаг h', step), field(0.53, 0.10, 'Время', duration)
+    button = Button(fig.add_axes([0.69, 0.18, 0.24, 0.05]), 'Вычислить коэффициенты')
+    simulate = Button(fig.add_axes([0.69, 0.10, 0.24, 0.05]), 'Эйлер и Хойн')
+    status = fig.text(0.5, 0.035, '', ha='center', fontsize=9)
+
+    def calculate(run):
+        omega, mu = float(omega_box.text), float(mu_box.text)
+        data = normal_form(eps, A, omega)
+        radius_sq, frequency = cycle_parameters(omega, mu, data)
+        plot_solution(axes, eps, A, omega, mu, data, radius_sq, frequency)
+        print_solution(eps, A, omega, mu, data, radius_sq, frequency)
+        RESULTS_DIR.mkdir(exist_ok=True)
+        path = RESULTS_DIR / f'hopf_eps={eps:g}_A={A:g}_w={omega:g}_mu={mu:g}.png'
+        status.set_text(f'Рисунок: {path.name}')
+        status.set_color('#333333')
+        fig.savefig(path, dpi=140)
+        print(f'  Картинка сохранена в {path}')
+
+        if run:
+            solution = plot_dynamics(eps, A, omega, mu, data, float(history_box.text),
+                                     float(step_box.text), float(time_box.text))
+            solution.show()
+
+    def recalculate(event):
+        try:
+            calculate(event.inaxes == simulate.ax)
+        except ValueError as exc:
+            status.set_text(f'Расчёт не выполнен: {exc}')
+            status.set_color('#b51730')
+        fig.canvas.draw_idle()
+
+    button.on_clicked(recalculate)
+    simulate.on_clicked(recalculate)
+    # Окно может открываться из main.py. Сохраняем виджеты на всё время жизни рисунка.
+    fig.controls = (omega_box, mu_box, history_box, step_box, time_box, button, simulate)
+    try:
+        calculate(integrate)
+    except ValueError:
+        plt.close(fig)
+        raise
+    return fig
+
+
 def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
@@ -177,41 +231,16 @@ def main():
     args.add_argument('A', type=float, nargs='?', default=A, help='коэффициент A')
     args.add_argument('omega', type=float, nargs='?', default=1.2, help='частота на регулярной ветви D-кривой')
     args.add_argument('mu', type=float, nargs='?', default=0.001, help='малый сдвиг по нормали')
+    args.add_argument('--integrate', action='store_true', help='сразу построить решение методами Эйлера и Хойна')
+    args.add_argument('--history', type=float, default=0.04, help='амплитуда начальной истории')
+    args.add_argument('--step', type=float, default=0.005, help='шаг по времени')
+    args.add_argument('--time', type=float, default=120, help='конец интервала интегрирования')
     params = args.parse_args()
-
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6))
-    fig.subplots_adjust(top=0.82, bottom=0.26, wspace=0.28)
-    omega_box = TextBox(fig.add_axes([0.14, 0.115, 0.13, 0.055]), 'ω  ', initial=str(params.omega))
-    mu_box = TextBox(fig.add_axes([0.36, 0.115, 0.13, 0.055]), 'μ  ', initial=str(params.mu))
-    button = Button(fig.add_axes([0.58, 0.115, 0.28, 0.055]), 'Вычислить коэффициенты')
-    status = fig.text(0.5, 0.045, '', ha='center', fontsize=9)
-
-    def calculate():
-        omega, mu = float(omega_box.text), float(mu_box.text)
-        data = normal_form(params.eps, params.A, omega)
-        radius_sq, frequency = cycle_parameters(omega, mu, data)
-        plot_solution(axes, params.eps, params.A, omega, mu, data, radius_sq, frequency)
-        print_solution(params.eps, params.A, omega, mu, data, radius_sq, frequency)
-        RESULTS_DIR.mkdir(exist_ok=True)
-        path = RESULTS_DIR / f'hopf_eps={params.eps:g}_A={params.A:g}_w={omega:g}_mu={mu:g}.png'
-        status.set_text(f'Рисунок: {path.name}')
-        status.set_color('#333333')
-        fig.savefig(path, dpi=140)
-        print(f'  Картинка сохранена в {path}')
-
-    def recalculate(event):
-        try:
-            calculate()
-        except ValueError as exc:
-            status.set_text(f'Расчёт не выполнен: {exc}')
-            status.set_color('#b51730')
-        fig.canvas.draw_idle()
-
     try:
-        calculate()
+        open_hopf(params.eps, params.A, params.omega, params.mu, params.integrate,
+                  params.history, params.step, params.time)
     except ValueError as exc:
         args.error(str(exc))
-    button.on_clicked(recalculate)
     plt.show()
 
 

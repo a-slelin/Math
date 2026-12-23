@@ -19,10 +19,13 @@ import time
 import matplotlib.pyplot as plt
 import numpy as np
 from colorama import init, Fore, Style
+from matplotlib.widgets import Button
 
 from const import EPS, A, EPS_MIN, EPS_LIST, A1_LIM, A2_LIM, GRID_SIZE, RESULTS_DIR
 from draw import plot_partition, plot_eps_evolution
 from equation import d_curve, guaranteed_radius
+from hopf import open_hopf
+from node import plot_node, RESONANCES
 from partition import (d_curve_branches, singular_lines, count_unstable_roots, stable_mask_limit,
                        omega_max, DELTA_ZERO_STEP)
 
@@ -138,6 +141,34 @@ def build_evolution_panels(a, a1_mesh, a2_mesh, step):
     return panels
 
 
+def add_controls(fig, eps, a):
+    """Дополнительные расчёты открываются в своих окнах. Исходная карта остаётся на экране."""
+    fig.subplots_adjust(bottom=0.17)
+    status = fig.text(0.5, 0.016, '', ha='center', fontsize=9, color='#b51730')
+    actions = {
+        'Анализ узла': lambda: [plot_node(a)],
+        'Резонанс 1:3': lambda: [plot_node(resonance=j) for j in RESONANCES],
+        'Коэффициенты': lambda: [open_hopf(eps, a)],
+    }
+
+    def run(event):
+        status.set_text('')
+        try:
+            for window in actions[event.inaxes.get_label()]():
+                window.show()
+        except ValueError as exc:
+            status.set_text(str(exc))
+            error(str(exc))
+        fig.canvas.draw_idle()
+
+    fig.controls = []
+    for i, label in enumerate(actions):
+        ax = fig.add_axes([0.09 + i * 0.28, 0.05, 0.26, 0.045], label=label)
+        button = Button(ax, label)
+        button.on_clicked(run)
+        fig.controls.append(button)
+
+
 def main():
     # Чтобы греческие буквы и индексы печатались и в консоли Windows, и при перенаправлении вывода в файл
     if hasattr(sys.stdout, 'reconfigure'):
@@ -177,7 +208,9 @@ def main():
     # Шаг 5: рисуем и сохраняем картинки (имя файла содержит параметры, чтобы не затирать другие запуски)
     RESULTS_DIR.mkdir(exist_ok=True)
     tag = f'eps={eps:g}_A={a:g}'
-    plot_partition(eps, a, a1, a2, roots, branches, lines, A1_LIM, A2_LIM, RESULTS_DIR / f'partition_{tag}.png')
+    path = RESULTS_DIR / f'partition_{tag}.png'
+    fig = plot_partition(eps, a, a1, a2, roots, branches, lines, A1_LIM, A2_LIM, path)
+    add_controls(fig, eps, a)
     plot_eps_evolution(a, a1[::step], a2[::step], panels, A1_LIM, A2_LIM, RESULTS_DIR / f'evolution_A={a:g}.png')
 
     end = time.perf_counter()
